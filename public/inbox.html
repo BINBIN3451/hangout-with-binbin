@@ -61,6 +61,8 @@
       const item = document.createElement('li');
       const title = document.createElement('h2');
       title.textContent = booking.activity;
+      const guest = document.createElement('p');
+      guest.textContent = '预约人 · ' + (booking.guest_name ?? '未填写姓名');
       const plan = document.createElement('p');
       plan.textContent = booking.appointment_date + ' · ' + booking.start_time + '–' + booking.end_time + '（Kingston 时间）';
       const food = document.createElement('p');
@@ -69,7 +71,7 @@
       details.className = 'metadata';
       details.textContent = '提交于 ' + timestamp.format(new Date(booking.created_at))
         + ' · ' + (mailLabels[booking.mail_status] || '');
-      item.append(title, plan, food, details);
+      item.append(title, guest, plan, food, details);
       if (['failed', 'activation', 'rate_limited'].includes(booking.mail_status)) {
         const retry = document.createElement('button');
         retry.type = 'button';

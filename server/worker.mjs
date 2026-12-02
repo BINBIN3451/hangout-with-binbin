@@ -24,14 +24,15 @@ function isOwner(request, env) {
     && email?.toLowerCase() === env.OWNER_EMAIL.toLowerCase());
 }
 
-function cleanChoice(value) {
+function cleanChoice(value, maxLength = 120) {
   const choice = typeof value === 'string' ? value.trim() : '';
-  return choice && choice.length <= 120 && !/[\u0000-\u001f\u007f]/.test(choice) ? choice : '';
+  return choice && choice.length <= maxLength && !/[\u0000-\u001f\u007f]/.test(choice) ? choice : '';
 }
 
 function validateBooking(input) {
   if (!input || typeof input !== 'object') return null;
   const { id, date, start, end } = input;
+  const guestName = cleanChoice(input.guestName, 60);
   const activity = cleanChoice(input.activity);
   const food = cleanChoice(input.food);
   if (typeof id !== 'string' || !idPattern.test(id)) return null;
@@ -40,8 +41,8 @@ function validateBooking(input) {
   if (!Number.isFinite(+day) || day.toISOString().slice(0, 10) !== date) return null;
   if (typeof start !== 'string' || typeof end !== 'string'
     || !timePattern.test(start) || !timePattern.test(end) || end <= start) return null;
-  if (!activity || !food) return null;
-  return { id, date, start, end, activity, food };
+  if (!guestName || !activity || !food) return null;
+  return { id, date, start, end, activity, food, guestName };
 }
 
 const mailMessages = {
@@ -105,8 +106,8 @@ async function submit(request, env, ctx, origin) {
   } catch {
     return json({ error: '无法读取预约资料。' }, 400);
   }
-  if (!booking) return json({ error: '请检查日期、时间、活动和餐饮后再发送。' }, 400);
-  const { id, date, start, end, activity, food } = booking;
+  if (!booking) return json({ error: '请检查姓名、日期、时间、活动和餐饮后再发送。' }, 400);
+  const { id, date, start, end, activity, food, guestName } = booking;
   const today = dateFormat.formatToParts(new Date());
   const localDate = ['year', 'month', 'day'].map(type =>
     today.find(part => part.type === type).value.padStart(2, '0')).join('-');
@@ -116,8 +117,8 @@ async function submit(request, env, ctx, origin) {
   }
 
   const result = await env.DB.prepare(
-    'INSERT INTO bookings (id, appointment_date, start_time, end_time, activity, food, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING'
-  ).bind(id, date, start, end, activity, food, new Date().toISOString()).run();
+    'INSERT INTO bookings (id, appointment_date, start_time, end_time, activity, food, created_at, guest_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING'
+  ).bind(id, date, start, end, activity, food, new Date().toISOString(), guestName).run();
   if (result.meta.changes === 1) {
     ctx.waitUntil(notify(env, origin, id).catch(() => console.error('Could not record email notification status.')));
   }
@@ -128,7 +129,7 @@ async function inbox(request, env, url) {
   if (!isOwner(request, env)) return json({ error: '请用网站所有者的 ChatGPT 账号登录。' }, 401);
   const before = url.searchParams.get('before');
   const beforeId = url.searchParams.get('beforeId');
-  const select = 'SELECT id, appointment_date, start_time, end_time, activity, food, created_at, mail_status FROM bookings';
+  const select = 'SELECT id, appointment_date, start_time, end_time, activity, food, created_at, mail_status, guest_name FROM bookings';
   const order = ' ORDER BY created_at DESC, id DESC LIMIT 31';
   const query = before && beforeId
     ? env.DB.prepare(select + ' WHERE (created_at, id) < (?, ?)' + order).bind(before, beforeId)

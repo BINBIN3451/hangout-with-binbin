@@ -356,6 +356,19 @@
 
       <section class="card hidden" id="step3">
         <div class="inner">
+          <h2>你是谁来着？</h2>
+          <form class="form-grid" id="nameForm">
+            <div class="field">
+              <label for="guestNameInput">你的名字</label>
+              <input id="guestNameInput" name="guestName" type="text" autocomplete="name" maxlength="60" required>
+            </div>
+            <button class="yes wide" type="submit">继续 ♥</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="card hidden" id="step4">
+        <div class="inner">
           <div class="icon-badge alt">📅🐾</div>
           <h2 id="dateTitle">啥时候有空?</h2>
           <div class="form-grid">
@@ -388,11 +401,12 @@
             </div>
 
             <button class="yes wide" id="setDateBtn">set the time! ♥</button>
+            <div class="actions"><button class="soft" id="backToNameBtn">改名字</button></div>
           </div>
         </div>
       </section>
 
-      <section class="card hidden" id="step4">
+      <section class="card hidden" id="step5">
         <div class="inner">
           <h2 id="taskTitle">想干啥? ✨</h2>
           <p class="mini">干啥好呢？</p>
@@ -415,7 +429,7 @@
         </div>
       </section>
 
-      <section class="card hidden" id="step5">
+      <section class="card hidden" id="step6">
         <div class="inner">
           <h2 id="foodTitle">吃什么? 🍽️✨</h2>
           <p class="mini">不许说“都行”</p>
@@ -438,7 +452,7 @@
         </div>
       </section>
 
-      <section class="card hidden" id="step6">
+      <section class="card hidden" id="step7">
         <div class="inner">
           <div class="icon-badge alt">🥳</div>
           <h2>确认一下我们的计划 ✨</h2>
@@ -446,6 +460,7 @@
           <div class="summary" id="summaryBox">
             <strong>Date plan</strong>
             <ul>
+              <li><span id="summaryName">姓名: —</span></li>
               <li><span id="summaryDate">Date: —</span></li>
               <li><span id="summaryTime">Time: —</span></li>
               <li><span id="summaryWeather">天气: —</span></li>
@@ -470,6 +485,7 @@
   <script>
     const app = {
       step: 1,
+      guestName: '',
       selectedTask: '',
       selectedFood: '',
       selectedDate: '',
@@ -511,7 +527,7 @@
       app.step = step;
       const target = $('#step' + step);
       const heading = target.querySelector('h1, h2');
-      for (let i = 1; i <= 6; i++) {
+      for (let i = 1; i <= 7; i++) {
         const el = $('#step' + i);
         const active = i === step;
         el.classList.toggle('active', active);
@@ -685,6 +701,7 @@
     }
 
     function updateSummary() {
+      $('#summaryName').textContent = '姓名: ' + app.guestName;
       $('#summaryDate').textContent = 'Date: ' + formatDate(app.selectedDate);
       $('#summaryTime').textContent = 'Time: ' + formatTime(app.selectedStartTime) + ' - ' + formatTime(app.selectedEndTime);
       $('#summaryWeather').textContent = '天气: ' + (app.selectedWeather || '—');
@@ -695,6 +712,7 @@
     function copyPlan() {
       const text =
 `那我们就说好了！
+姓名: ${app.guestName}
 Date: ${formatDate(app.selectedDate)}
 Time: ${formatTime(app.selectedStartTime)} - ${formatTime(app.selectedEndTime)}
 天气: ${app.selectedWeather || '—'}
@@ -733,6 +751,7 @@ Time: ${formatTime(app.selectedStartTime)} - ${formatTime(app.selectedEndTime)}
           signal: AbortSignal.timeout(12000),
           body: JSON.stringify({
             id: app.requestId,
+            guestName: app.guestName,
             date: app.selectedDate,
             start: app.selectedStartTime,
             end: app.selectedEndTime,
@@ -767,6 +786,22 @@ Time: ${formatTime(app.selectedStartTime)} - ${formatTime(app.selectedEndTime)}
       });
 
       $('#continueBtn').addEventListener('click', () => go(3));
+
+      const nameInput = $('#guestNameInput');
+      nameInput.addEventListener('input', () => nameInput.setCustomValidity(''));
+      $('#nameForm').addEventListener('submit', event => {
+        event.preventDefault();
+        const name = nameInput.value.trim();
+        if (!name) {
+          nameInput.setCustomValidity('先填一下你的名字吧～');
+          nameInput.reportValidity();
+          return;
+        }
+        app.guestName = name;
+        go(4);
+      });
+
+      $('#backToNameBtn').addEventListener('click', () => go(3));
       $('#dateInput').addEventListener('change', updateWeatherForecast);
 
       $('#setDateBtn').addEventListener('click', () => {
@@ -785,7 +820,7 @@ Time: ${formatTime(app.selectedStartTime)} - ${formatTime(app.selectedEndTime)}
         app.selectedStartTime = start;
         app.selectedEndTime = end;
         if (!app.selectedWeather) updateWeatherForecast();
-        go(4);
+        go(5);
       });
 
       $$('.task').forEach(btn => {
@@ -804,7 +839,7 @@ Time: ${formatTime(app.selectedStartTime)} - ${formatTime(app.selectedEndTime)}
 
       $('#confirmTaskBtn').addEventListener('click', () => {
         if (!app.selectedTask) return showToast('选一个想干啥～');
-        go(5);
+        go(6);
       });
 
       $$('.food').forEach(btn => {
@@ -824,15 +859,15 @@ Time: ${formatTime(app.selectedStartTime)} - ${formatTime(app.selectedEndTime)}
       $('#confirmFoodBtn').addEventListener('click', () => {
         if (!app.selectedFood) return showToast('选一个吃什么～');
         updateSummary();
-        go(6);
+        go(7);
       });
 
-      $('#backToDateBtn').addEventListener('click', () => go(3));
-      $('#backToTaskBtn').addEventListener('click', () => go(4));
+      $('#backToDateBtn').addEventListener('click', () => go(4));
+      $('#backToTaskBtn').addEventListener('click', () => go(5));
       $('#backBtn').addEventListener('click', () => {
         app.requestId = '';
         setSubmitStatus('');
-        go(5);
+        go(6);
       });
       $('#submitBtn').addEventListener('click', submitBooking);
       $('#copyBtn').addEventListener('click', copyPlan);
@@ -846,6 +881,9 @@ Time: ${formatTime(app.selectedStartTime)} - ${formatTime(app.selectedEndTime)}
         $('#backBtn').hidden = false;
         $('#backBtn').disabled = false;
         setSubmitStatus('');
+        nameInput.value = '';
+        nameInput.setCustomValidity('');
+        app.guestName = '';
         $('#customTaskInput').value = '';
         $('#customFoodInput').value = '';
         app.selectedTask = '';
