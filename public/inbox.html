@@ -31,6 +31,7 @@
       <button type="button" id="refresh">刷新预约</button>
       <button type="button" id="test" hidden>发一封测试邮件</button>
     </div>
+    <p class="metadata" id="mailProvider"></p>
     <p id="mailStatus" role="status"></p>
     <ul id="bookings" aria-label="预约记录"></ul>
     <button type="button" id="more" hidden>加载更早的预约</button>
@@ -44,6 +45,7 @@
     const mailLabels = {
       sent: '邮件服务已接受提醒',
       failed: '邮件提醒发送失败',
+      configuration: '发信账号或权限待验证',
       rate_limited: '邮件服务限流，暂未发出',
       pending: '正在处理邮件提醒',
       activation: '请到邮箱启用邮件提醒',
@@ -72,7 +74,7 @@
       details.textContent = '提交于 ' + timestamp.format(new Date(booking.created_at))
         + ' · ' + (mailLabels[booking.mail_status] || '');
       item.append(title, guest, plan, food, details);
-      if (['failed', 'activation', 'rate_limited'].includes(booking.mail_status)) {
+      if (['failed', 'activation', 'rate_limited', 'configuration'].includes(booking.mail_status)) {
         const retry = document.createElement('button');
         retry.type = 'button';
         retry.textContent = '补发提醒';
@@ -98,6 +100,7 @@
           status.textContent = data.error;
           byId('signin').hidden = false;
           byId('toolbar').hidden = true;
+          byId('mailProvider').textContent = '';
           more.hidden = true;
           list.replaceChildren();
           return;
@@ -112,7 +115,11 @@
         status.textContent = list.children.length ? '' : '还没有收到预约。';
         byId('signin').hidden = true;
         byId('toolbar').hidden = false;
-        byId('test').hidden = !data.mailConfigured;
+        byId('test').hidden = !data.mailProvider;
+        byId('mailProvider').textContent = {
+          resend: '邮件服务 · Resend',
+          formsubmit: '邮件服务 · FormSubmit（Resend 待启用）'
+        }[data.mailProvider] || '未设置收件邮箱。';
         more.hidden = !data.more;
       } catch {
         status.textContent = '暂时无法读取预约，请再刷新试试。';
