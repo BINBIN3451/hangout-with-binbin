@@ -731,6 +731,26 @@ Time: ${formatTime(app.selectedStartTime)} - ${formatTime(app.selectedEndTime)}
       status.classList.toggle('error', isError);
     }
 
+    function createBookingId() {
+      const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+      return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+    }
+
+    function sendBooking(payload) {
+      return new Promise((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        request.open('POST', '/api/bookings');
+        request.timeout = 12000;
+        request.setRequestHeader('Content-Type', 'application/json');
+        request.onload = () => resolve(request);
+        request.onerror = request.ontimeout = () => reject(new Error('预约请求未完成'));
+        request.send(JSON.stringify(payload));
+      });
+    }
+
     async function submitBooking() {
       const submit = $('#submitBtn');
       if (submit.disabled || app.submitted) return;
@@ -739,28 +759,23 @@ Time: ${formatTime(app.selectedStartTime)} - ${formatTime(app.selectedEndTime)}
         return;
       }
 
-      app.requestId ||= crypto.randomUUID();
       submit.disabled = true;
       $('#backBtn').disabled = true;
       $('#restartBtn').disabled = true;
       setSubmitStatus('正在发送预约…');
       try {
-        const response = await fetch('/api/bookings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(12000),
-          body: JSON.stringify({
-            id: app.requestId,
-            guestName: app.guestName,
-            date: app.selectedDate,
-            start: app.selectedStartTime,
-            end: app.selectedEndTime,
-            activity: app.selectedTask,
-            food: app.selectedFood
-          })
+        if (!app.requestId) app.requestId = createBookingId();
+        const response = await sendBooking({
+          id: app.requestId,
+          guestName: app.guestName,
+          date: app.selectedDate,
+          start: app.selectedStartTime,
+          end: app.selectedEndTime,
+          activity: app.selectedTask,
+          food: app.selectedFood
         });
-        const result = await response.json();
-        if (!response.ok || result.id !== app.requestId) {
+        const result = JSON.parse(response.responseText);
+        if (response.status < 200 || response.status >= 300 || result.id !== app.requestId) {
           setSubmitStatus(result.error || '暂时发不出去，请再试一次。', true);
           return;
         }
