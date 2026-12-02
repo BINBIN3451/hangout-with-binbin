@@ -1,0 +1,879 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f8dce6" />
+  <title>hangout with BINBIN</title>
+  <style>
+    :root{
+      --bg1:#fff7fb;
+      --bg2:#f9d9e4;
+      --card:#fffdfd;
+      --text:#7c304d;
+      --muted:#8f6777;
+      --pink:#f36aa1;
+      --pink-deep:#ea4b8a;
+      --pink-soft:#f7d7e4;
+      --purple:#c67de8;
+      --line:#efc6d4;
+      --shadow:0 18px 45px rgba(170,66,114,.18);
+      --radius:30px;
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family: Georgia, "Times New Roman", serif;
+      color:var(--text);
+      background:
+        radial-gradient(circle at 20% 20%, rgba(255,255,255,.95), transparent 30%),
+        radial-gradient(circle at 80% 10%, rgba(255,255,255,.55), transparent 22%),
+        linear-gradient(180deg, var(--bg1), var(--bg2));
+      overflow:hidden;
+    }
+
+    .shell{
+      min-height:100%;
+      display:grid;
+      place-items:center;
+      padding:18px;
+      position:relative;
+      isolation:isolate;
+    }
+
+    .floating-layer{position:absolute; inset:0; pointer-events:none; overflow:hidden;}
+    .floaty{
+      position:absolute;
+      font-size:18px;
+      opacity:.45;
+      animation: drift linear infinite;
+      filter: blur(.2px);
+      user-select:none;
+    }
+    @keyframes drift{
+      from{transform:translateY(105vh) translateX(0) rotate(0deg)}
+      to{transform:translateY(-15vh) translateX(18px) rotate(180deg)}
+    }
+
+    .panel-wrap{
+      width:min(92vw, 760px);
+      display:grid;
+      place-items:center;
+    }
+
+    .card{
+      width:min(100%, 720px);
+      min-height:430px;
+      background:rgba(255,255,255,.92);
+      border:1px solid rgba(255,255,255,.7);
+      border-radius:var(--radius);
+      box-shadow:var(--shadow);
+      padding:34px 34px 28px;
+      position:relative;
+      overflow:hidden;
+      transform: rotate(-2.2deg);
+      transition: transform .4s ease, opacity .35s ease, filter .35s ease;
+      backdrop-filter: blur(5px);
+    }
+    .card::before{
+      content:"";
+      position:absolute; inset:0;
+      background:linear-gradient(180deg, rgba(255,255,255,.7), rgba(255,255,255,.45));
+      pointer-events:none;
+    }
+    .card.hidden{
+      opacity:0;
+      transform:translateY(16px) rotate(-2deg) scale(.98);
+      filter:blur(4px);
+      pointer-events:none;
+      position:absolute;
+    }
+    .card.active{
+      opacity:1;
+      transform:rotate(-2.2deg) scale(1);
+      filter:none;
+    }
+
+    .inner{ position:relative; z-index:1; text-align:center; }
+
+    .avatar{
+      width:108px; height:108px; border-radius:24px;
+      overflow:hidden; margin:0 auto 20px;
+      background:#f1f1f1;
+      box-shadow:0 10px 22px rgba(120,72,91,.16);
+      border:8px solid rgba(255,255,255,.9);
+      display:grid; place-items:center;
+      cursor:pointer;
+    }
+    .avatar img{width:100%;height:100%;object-fit:cover;display:block}
+    .upload-tip{margin-top:8px;color:var(--muted);font-size:13px;font-family:Arial,Helvetica,sans-serif}
+
+    h1,h2{margin:0; line-height:1.1; font-weight:700; letter-spacing:.2px}
+    h1{font-size:clamp(34px, 4.2vw, 54px)}
+    h2{font-size:clamp(28px, 3.6vw, 46px)}
+    .sub{margin:14px auto 0; max-width:560px; font-size:clamp(17px,2vw,22px); color:var(--muted)}
+    .mini{margin-top:10px; font-size:16px; color:var(--muted); font-family:Arial,Helvetica,sans-serif}
+    .question{max-width:520px; margin:0 auto 28px}
+
+    .row{
+      display:flex; align-items:center; justify-content:center; gap:18px; flex-wrap:wrap;
+      min-height:88px;
+      position:relative;
+    }
+
+    button, .btn{
+      border:0; outline:0; cursor:pointer;
+      border-radius:999px;
+      padding:16px 34px;
+      font-size:20px;
+      font-weight:700;
+      font-family:Georgia, "Times New Roman", serif;
+      transition:transform .15s ease, box-shadow .15s ease, background .2s ease, opacity .2s ease;
+      user-select:none;
+    }
+    button:hover{transform:translateY(-1px)}
+    button:active{transform:translateY(1px) scale(.99)}
+    .yes{background:linear-gradient(180deg, #ff6ca6, #f24f8f); color:#fff; box-shadow:0 10px 25px rgba(243,106,161,.32)}
+    .yes:hover{box-shadow:0 14px 28px rgba(243,106,161,.38)}
+    .no{
+      background:linear-gradient(180deg, #cb86f0, #b970dd);
+      color:#fff;
+      position:absolute;
+      right:10%;
+      top:0;
+      min-width:110px;
+    }
+
+    .icon-badge{
+      width:94px;height:94px;border-radius:22px; margin:0 auto 18px; display:grid; place-items:center;
+      background:#ec4b43; color:#fff; font-size:42px; box-shadow:0 10px 22px rgba(236,75,67,.25)
+    }
+    .icon-badge.alt{ background:#fff5fa; color:#d26392; border:1px solid #f5d5e3; box-shadow:0 10px 22px rgba(210,99,146,.12)}
+
+    .form-grid{margin:24px auto 0; max-width:560px; text-align:left;}
+    label{
+      display:block;
+      font-family:Arial,Helvetica,sans-serif;
+      font-size:14px;
+      font-weight:700;
+      color:var(--text);
+      margin-bottom:8px;
+    }
+    .field{margin-bottom:16px}
+    .custom-activity{margin-top:20px;margin-bottom:0}
+    .summary li{overflow-wrap:anywhere}
+    #submitStatus{min-height:1.5em;margin:14px auto 0;font-size:15px}
+    #submitStatus.error{color:#9c304f}
+    button:disabled{cursor:wait;opacity:.65}
+    .time-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    input[type="date"], input[type="text"], select{
+      width:100%;
+      border:2px solid var(--line);
+      border-radius:16px;
+      background:#fff;
+      padding:16px 18px;
+      font-size:18px;
+      color:#5c4550;
+      font-family:Arial,Helvetica,sans-serif;
+    }
+    input[type="date"]:focus, input[type="text"]:focus, select:focus{border-color:#d88dac; box-shadow:0 0 0 4px rgba(243,106,161,.12)}
+    button[hidden]{display:none}
+    .wide{width:100%; justify-content:center}
+
+    .option-grid{
+      max-width:620px;
+      margin:18px auto 0;
+      display:grid;
+      grid-template-columns:repeat(3,1fr);
+      gap:16px;
+    }
+    .option{
+      border:2px solid transparent;
+      border-radius:22px;
+      background:#fbf5f7;
+      min-height:132px;
+      padding:18px 10px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      flex-direction:column;
+      gap:10px;
+      color:#5a454e;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.7);
+    }
+    .option .emoji{font-size:34px}
+    .option .name{font-size:17px}
+    .option.selected{
+      border-color:#bf8aa1;
+      background:#fff5f8;
+      box-shadow:0 10px 24px rgba(176,95,132,.12)
+    }
+
+
+    .weather-box{
+      display:flex;
+      gap:14px;
+      align-items:flex-start;
+      margin:-2px 0 18px;
+      padding:14px 16px;
+      border:1px solid #f0cedc;
+      border-radius:20px;
+      background:linear-gradient(180deg, #fff8fb, #fff1f7);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.65);
+      font-family:Arial,Helvetica,sans-serif;
+      color:#6c4d5b;
+      min-height:82px;
+    }
+    .weather-icon{
+      width:44px;
+      height:44px;
+      border-radius:16px;
+      display:grid;
+      place-items:center;
+      flex:0 0 44px;
+      background:#fff;
+      box-shadow:0 8px 18px rgba(176,95,132,.12);
+      font-size:24px;
+    }
+    .weather-content strong{
+      display:block;
+      font-family:Georgia, "Times New Roman", serif;
+      color:var(--text);
+      font-size:20px;
+      margin-bottom:4px;
+    }
+    .weather-content p{
+      margin:0;
+      font-size:14px;
+      line-height:1.45;
+      color:#765a66;
+    }
+    .weather-box.loading{
+      opacity:.82;
+    }
+    .weather-box.error{
+      background:linear-gradient(180deg, #fff9f5, #fff0ec);
+      border-color:#f3c7bd;
+    }
+
+    .summary{
+      margin:18px auto 0;
+      max-width:540px;
+      background:#fff5fa;
+      border:1px solid #f0cedc;
+      border-radius:24px;
+      padding:18px 20px;
+      text-align:left;
+      font-family:Arial,Helvetica,sans-serif;
+      color:#6c4d5b;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.4);
+    }
+    .summary strong{display:block; color:var(--text); margin-bottom:8px; font-family:Georgia, "Times New Roman", serif; font-size:24px}
+    .summary ul{margin:0; padding-left:20px}
+    .summary li{margin:8px 0}
+    .actions{margin-top:22px; display:flex; justify-content:center; gap:14px; flex-wrap:wrap}
+    .soft{background:#ffe8f0; color:#9b4b6e}
+
+    .tiny-note{margin-top:10px; font-size:13px; color:var(--muted); font-family:Arial,Helvetica,sans-serif}
+    .toast{
+      position:fixed;
+      left:50%;
+      bottom:20px;
+      transform:translateX(-50%) translateY(20px);
+      background:rgba(113,48,75,.92);
+      color:#fff;
+      padding:12px 16px;
+      border-radius:999px;
+      font:14px/1.2 Arial,Helvetica,sans-serif;
+      opacity:0;
+      pointer-events:none;
+      transition:all .25s ease;
+      z-index:9;
+    }
+    .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+    .edit-hint{
+      position:fixed;
+      top:14px;
+      right:14px;
+      z-index:5;
+      background:rgba(255,255,255,.65);
+      border:1px solid rgba(255,255,255,.85);
+      color:#814661;
+      border-radius:999px;
+      padding:10px 14px;
+      font:13px Arial,Helvetica,sans-serif;
+      backdrop-filter: blur(10px);
+    }
+
+    @media (max-width:760px){
+      .card{padding:26px 20px 24px; min-height:430px; transform:rotate(-1.1deg)}
+      .card.active{transform:rotate(-1.1deg)}
+      .option-grid{grid-template-columns:repeat(2,1fr)}
+      .time-row{grid-template-columns:1fr}
+      .no{right:4%; top:-2px}
+      h1{font-size:clamp(28px, 7vw, 42px)}
+      h2{font-size:clamp(26px, 7vw, 38px)}
+      .row{min-height:108px}
+      button,.btn{font-size:18px; padding:15px 28px}
+      .avatar{width:94px; height:94px}
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="floating-layer" id="floatingLayer"></div>
+    <div class="edit-hint">？</div>
+
+    <div class="panel-wrap">
+      <section class="card active" id="step1">
+        <div class="inner">
+          <div class="avatar" id="avatarBox" title="点击换图">
+            <img id="avatarImg" alt="avatar" src="https://banner2.cleanpng.com/20190325/hyh/kisspng-emoji-smiley-emoticon-party-portable-network-graph-ios12-party-emoji-emojis-face-happy-partytime-part-1713900079584.webp">
+          </div>
+          <input id="avatarUpload" type="file" accept="image/*" hidden>
+          <div class="upload-tip">说话算数哦</div>
+          <h1 class="question" id="questionText">🌸 出去走走? 🌸</h1>
+          <div class="row">
+            <button class="yes" id="yesBtn">当然  ！！！ ♥</button>
+            <button class="no" id="noBtn">no 🐾</button>
+          </div>
+          <div class="tiny-note">彬彬小提示：放弃挣扎吧 😏</div>
+        </div>
+      </section>
+
+      <section class="card hidden" id="step2">
+        <div class="inner">
+          <div class="icon-badge">🧽</div>
+          <h2 id="surpriseTitle">WOW真的可以吗?? 😭</h2>
+          <p class="sub" id="surpriseText">受着 😅</p>
+          <div class="actions">
+            <button class="yes" id="continueBtn">彳亍 →</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card hidden" id="step3">
+        <div class="inner">
+          <div class="icon-badge alt">📅🐾</div>
+          <h2 id="dateTitle">啥时候有空?</h2>
+          <div class="form-grid">
+            <div class="field">
+              <label for="dateInput">挑个吉日 📅</label>
+              <input id="dateInput" type="date">
+            </div>
+
+            <div class="weather-box" id="weatherBox">
+              <span class="weather-icon" id="weatherIcon">🌤️</span>
+              <div class="weather-content">
+                <strong>当天预报</strong>
+                <p id="weatherText">选择日期后，会自动显示 Kingston, Ontario 当天的天气。</p>
+              </div>
+            </div>
+
+            <div class="time-row">
+              <div class="field">
+                <label for="startTimeInput">从几点开始? ⏰</label>
+                <select id="startTimeInput">
+                  <option value="">开始时间...</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="endTimeInput">到几点结束? 🌙</label>
+                <select id="endTimeInput">
+                  <option value="">结束时间...</option>
+                </select>
+              </div>
+            </div>
+
+            <button class="yes wide" id="setDateBtn">set the time! ♥</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card hidden" id="step4">
+        <div class="inner">
+          <h2 id="taskTitle">想干啥? ✨</h2>
+          <p class="mini">干啥好呢？</p>
+          <div class="option-grid" id="taskGrid">
+            <button class="option task" data-task="去狼岛"><span class="emoji">🏝️</span><span class="name">去狼岛</span></button>
+            <button class="option task" data-task="逛街散步"><span class="emoji">🚶</span><span class="name">逛街散步</span></button>
+            <button class="option task" data-task="骑车"><span class="emoji">🚴</span><span class="name">骑车</span></button>
+            <button class="option task" data-task="TeaChat"><span class="emoji">🧋</span><span class="name">TeaChat</span></button>
+            <button class="option task" data-task="看电影"><span class="emoji">🎞</span><span class="name">看电影</span></button>
+            <button class="option task" data-task="全都要！！！"><span class="emoji">♥️♥️♥️</span><span class="name">全都要！！！</span></button>
+          </div>
+          <div class="form-grid custom-activity">
+            <label for="customTaskInput">想做点别的？自己填 ✍️</label>
+            <input id="customTaskInput" type="text" maxlength="120" placeholder="比如：去湖边野餐">
+          </div>
+          <div class="actions">
+            <button class="yes" id="confirmTaskBtn">this one! →</button>
+            <button class="soft" id="backToDateBtn">改时间</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card hidden" id="step5">
+        <div class="inner">
+          <h2 id="foodTitle">吃什么? 🍽️✨</h2>
+          <p class="mini">不许说“都行”</p>
+          <div class="option-grid" id="foodGrid">
+            <button class="option food" data-food="火锅"><span class="emoji">🍲</span><span class="name">火锅</span></button>
+            <button class="option food" data-food="烤肉"><span class="emoji">🥩</span><span class="name">烤肉</span></button>
+            <button class="option food" data-food="寿司"><span class="emoji">🍣</span><span class="name">寿司</span></button>
+            <button class="option food" data-food="拉面"><span class="emoji">🍜</span><span class="name">拉面</span></button>
+            <button class="option food" data-food="甜品"><span class="emoji">🍰</span><span class="name">甜品</span></button>
+            <button class="option food" data-food="你决定"><span class="emoji">😏</span><span class="name">你决定</span></button>
+          </div>
+          <div class="actions">
+            <button class="yes" id="confirmFoodBtn">就吃这个! →</button>
+            <button class="soft" id="backToTaskBtn">改活动</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card hidden" id="step6">
+        <div class="inner">
+          <div class="icon-badge alt">🥳</div>
+          <h2>确认一下我们的计划 ✨</h2>
+          <p class="sub">确认后就可以发给彬彬啦。</p>
+          <div class="summary" id="summaryBox">
+            <strong>Date plan</strong>
+            <ul>
+              <li><span id="summaryDate">Date: —</span></li>
+              <li><span id="summaryTime">Time: —</span></li>
+              <li><span id="summaryWeather">天气: —</span></li>
+              <li><span id="summaryTask">干啥: —</span></li>
+              <li><span id="summaryFood">吃什么: —</span></li>
+            </ul>
+          </div>
+          <div class="actions">
+            <button class="yes" id="submitBtn">发送预约给彬彬 ♥</button>
+            <button class="soft" id="backBtn">返回修改</button>
+            <button class="soft" id="copyBtn">复制计划</button>
+            <button class="soft" id="restartBtn">再来一次</button>
+          </div>
+          <p class="tiny-note" id="submitStatus" role="status"></p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const app = {
+      step: 1,
+      selectedTask: '',
+      selectedFood: '',
+      selectedDate: '',
+      selectedStartTime: '',
+      selectedEndTime: '',
+      selectedWeather: '',
+      requestId: '',
+      submitted: false
+    };
+
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => [...document.querySelectorAll(sel)];
+
+    function initFloating() {
+      const layer = $('#floatingLayer');
+      const icons = ['🌸','•','✿','♥','❀'];
+      for (let i = 0; i < 22; i++) {
+        const s = document.createElement('span');
+        s.className = 'floaty';
+        s.textContent = icons[Math.floor(Math.random()*icons.length)];
+        s.style.left = Math.random()*100 + '%';
+        s.style.animationDuration = (10 + Math.random()*15) + 's';
+        s.style.animationDelay = (-Math.random()*12) + 's';
+        s.style.fontSize = (12 + Math.random()*14) + 'px';
+        s.style.opacity = 0.18 + Math.random()*0.32;
+        layer.appendChild(s);
+      }
+    }
+
+    function showToast(text) {
+      const toast = $('#toast');
+      toast.textContent = text;
+      toast.classList.add('show');
+      clearTimeout(showToast.t);
+      showToast.t = setTimeout(() => toast.classList.remove('show'), 1800);
+    }
+
+    function go(step) {
+      app.step = step;
+      const target = $('#step' + step);
+      const heading = target.querySelector('h1, h2');
+      for (let i = 1; i <= 6; i++) {
+        const el = $('#step' + i);
+        const active = i === step;
+        el.classList.toggle('active', active);
+        el.classList.toggle('hidden', !active);
+      }
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+
+    function moveNoButton() {
+      const btn = $('#noBtn');
+      const row = btn.parentElement;
+      const rowRect = row.getBoundingClientRect();
+      const btnRect = btn.getBoundingClientRect();
+      const maxX = Math.max(0, rowRect.width - btnRect.width);
+      const maxY = Math.max(0, rowRect.height - btnRect.height);
+      const x = Math.random() * maxX;
+      const y = Math.random() * maxY;
+      btn.style.left = x + 'px';
+      btn.style.top = y + 'px';
+      btn.style.right = 'auto';
+      btn.style.transform = `translate(0,0)`;
+      const texts = ['no 🐾','nah 😶','oops 🙈','nope 💨','try yes 😌'];
+      btn.textContent = texts[Math.floor(Math.random()*texts.length)];
+    }
+
+    function setDateMin() {
+      const input = $('#dateInput');
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit'
+      }).formatToParts(new Date());
+      const value = type => parts.find(part => part.type === type).value;
+      input.min = [value('year'), value('month'), value('day')].join('-');
+    }
+
+    function fillTimeOptions() {
+      const start = $('#startTimeInput');
+      const end = $('#endTimeInput');
+      const times = [];
+      for (let hour = 10; hour <= 23; hour++) {
+        for (let minute of [0, 30]) {
+          if (hour === 23 && minute === 30) continue;
+          const h12 = hour % 12 || 12;
+          const suffix = hour < 12 ? 'AM' : 'PM';
+          const value = `${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}`;
+          const label = `${h12}:${String(minute).padStart(2,'0')} ${suffix}`;
+          times.push({ value, label });
+        }
+      }
+
+      for (const t of times) {
+        start.insertAdjacentHTML('beforeend', `<option value="${t.value}">${t.label}</option>`);
+        end.insertAdjacentHTML('beforeend', `<option value="${t.value}">${t.label}</option>`);
+      }
+    }
+
+    function formatDate(val) {
+      if (!val) return '—';
+      const d = new Date(val + 'T00:00:00');
+      return d.toLocaleDateString(undefined, {year:'numeric', month:'long', day:'numeric', weekday:'long'});
+    }
+
+    function formatTime(value) {
+      if (!value) return '—';
+      const [h, m] = value.split(':').map(Number);
+      const h12 = h % 12 || 12;
+      const suffix = h < 12 ? 'AM' : 'PM';
+      return `${h12}:${String(m).padStart(2,'0')} ${suffix}`;
+    }
+
+    function isEndAfterStart(start, end) {
+      return start && end && end > start;
+    }
+
+
+    const WEATHER_CODES = {
+      0: ['晴朗', '☀️'],
+      1: ['大致晴朗', '🌤️'],
+      2: ['局部多云', '⛅'],
+      3: ['阴天', '☁️'],
+      45: ['有雾', '🌫️'],
+      48: ['雾凇', '🌫️'],
+      51: ['小毛毛雨', '🌦️'],
+      53: ['毛毛雨', '🌦️'],
+      55: ['大毛毛雨', '🌧️'],
+      56: ['冻毛毛雨', '🌧️'],
+      57: ['强冻毛毛雨', '🌧️'],
+      61: ['小雨', '🌧️'],
+      63: ['中雨', '🌧️'],
+      65: ['大雨', '🌧️'],
+      66: ['冻雨', '🌧️'],
+      67: ['强冻雨', '🌧️'],
+      71: ['小雪', '🌨️'],
+      73: ['中雪', '🌨️'],
+      75: ['大雪', '❄️'],
+      77: ['雪粒', '❄️'],
+      80: ['小阵雨', '🌦️'],
+      81: ['阵雨', '🌧️'],
+      82: ['强阵雨', '⛈️'],
+      85: ['小阵雪', '🌨️'],
+      86: ['强阵雪', '❄️'],
+      95: ['雷雨', '⛈️'],
+      96: ['雷雨伴小冰雹', '⛈️'],
+      99: ['雷雨伴大冰雹', '⛈️']
+    };
+
+    let weatherRequestId = 0;
+
+    function setWeatherBox(text, icon = '🌤️', type = '') {
+      const box = $('#weatherBox');
+      box.classList.toggle('loading', type === 'loading');
+      box.classList.toggle('error', type === 'error');
+      $('#weatherIcon').textContent = icon;
+      $('#weatherText').textContent = text;
+    }
+
+    async function updateWeatherForecast() {
+      const date = $('#dateInput').value;
+      const requestId = ++weatherRequestId;
+
+      app.selectedWeather = '';
+
+      if (!date) {
+        setWeatherBox('选择日期后，会自动显示 Kingston, Ontario 当天的天气。', '🌤️');
+        return;
+      }
+
+      setWeatherBox('正在查 Kingston, Ontario 的天气预报...', '⏳', 'loading');
+
+      try {
+        // Kingston, Ontario, Canada
+        const latitude = 44.2312;
+        const longitude = -76.4860;
+        const placeName = 'Kingston, Ontario';
+
+        const weatherUrl =
+          `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
+          `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max` +
+          `&timezone=America%2FToronto&forecast_days=16`;
+
+        const weatherRes = await fetch(weatherUrl);
+        if (!weatherRes.ok) throw new Error('forecast failed');
+        const weatherData = await weatherRes.json();
+
+        if (requestId !== weatherRequestId || date !== $('#dateInput').value) return;
+
+        const times = weatherData.daily?.time || [];
+        const index = times.indexOf(date);
+
+        if (index === -1) {
+          app.selectedWeather = '预报暂时查不到';
+          setWeatherBox('这个日期离现在太远，暂时只能查未来约 16 天内的天气预报。', '🗓️', 'error');
+          return;
+        }
+
+        const code = weatherData.daily.weather_code[index];
+        const [desc, icon] = WEATHER_CODES[code] || ['天气未知', '🌤️'];
+        const max = Math.round(weatherData.daily.temperature_2m_max[index]);
+        const min = Math.round(weatherData.daily.temperature_2m_min[index]);
+        const rain = weatherData.daily.precipitation_probability_max[index];
+        const wind = Math.round(weatherData.daily.wind_speed_10m_max[index]);
+
+        const line = `${placeName}：${desc}，${min}°C - ${max}°C，降雨概率 ${rain ?? '—'}%，最大风速 ${wind} km/h`;
+        app.selectedWeather = line;
+        setWeatherBox(line, icon);
+      } catch (err) {
+        if (requestId !== weatherRequestId || date !== $('#dateInput').value) return;
+        app.selectedWeather = '暂时加载失败';
+        setWeatherBox('天气暂时加载失败；不影响继续选择时间。检查网络后可以重新选择日期。', '⚠️', 'error');
+      }
+    }
+
+    function updateSummary() {
+      $('#summaryDate').textContent = 'Date: ' + formatDate(app.selectedDate);
+      $('#summaryTime').textContent = 'Time: ' + formatTime(app.selectedStartTime) + ' - ' + formatTime(app.selectedEndTime);
+      $('#summaryWeather').textContent = '天气: ' + (app.selectedWeather || '—');
+      $('#summaryTask').textContent = '干啥: ' + (app.selectedTask || '—');
+      $('#summaryFood').textContent = '吃什么: ' + (app.selectedFood || '—');
+    }
+
+    function copyPlan() {
+      const text =
+`那我们就说好了！
+Date: ${formatDate(app.selectedDate)}
+Time: ${formatTime(app.selectedStartTime)} - ${formatTime(app.selectedEndTime)}
+天气: ${app.selectedWeather || '—'}
+干啥: ${app.selectedTask || '—'}
+吃什么: ${app.selectedFood || '—'}`;
+
+      if (!navigator.clipboard) return showToast('可以截图保存这份计划～');
+      navigator.clipboard.writeText(text)
+        .then(() => showToast('计划已复制！'))
+        .catch(() => showToast('复制失败，直接截图也可以～'));
+    }
+
+    function setSubmitStatus(message, isError = false) {
+      const status = $('#submitStatus');
+      status.textContent = message;
+      status.classList.toggle('error', isError);
+    }
+
+    async function submitBooking() {
+      const submit = $('#submitBtn');
+      if (submit.disabled || app.submitted) return;
+      if (location.protocol === 'file:') {
+        setSubmitStatus('请打开在线预约链接发送。你也可以先复制计划。', true);
+        return;
+      }
+
+      app.requestId ||= crypto.randomUUID();
+      submit.disabled = true;
+      $('#backBtn').disabled = true;
+      $('#restartBtn').disabled = true;
+      setSubmitStatus('正在发送预约…');
+      try {
+        const response = await fetch('/api/bookings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(12000),
+          body: JSON.stringify({
+            id: app.requestId,
+            date: app.selectedDate,
+            start: app.selectedStartTime,
+            end: app.selectedEndTime,
+            activity: app.selectedTask,
+            food: app.selectedFood
+          })
+        });
+        const result = await response.json();
+        if (!response.ok || result.id !== app.requestId) {
+          setSubmitStatus(result.error || '暂时发不出去，请再试一次。', true);
+          return;
+        }
+        app.submitted = true;
+        submit.hidden = true;
+        $('#backBtn').hidden = true;
+        setSubmitStatus('已发送给彬彬，等对方确认吧！✨');
+      } catch {
+        setSubmitStatus('暂时无法确认是否发送成功，请再试一次。', true);
+      } finally {
+        submit.disabled = false;
+        $('#backBtn').disabled = false;
+        $('#restartBtn').disabled = false;
+      }
+    }
+
+    function bindEvents() {
+      $('#yesBtn').addEventListener('click', () => go(2));
+
+      const noBtn = $('#noBtn');
+      ['mouseenter','pointerdown','touchstart','focus'].forEach(evt => {
+        noBtn.addEventListener(evt, (e) => { e.preventDefault(); moveNoButton(); }, {passive:false});
+      });
+
+      $('#continueBtn').addEventListener('click', () => go(3));
+      $('#dateInput').addEventListener('change', updateWeatherForecast);
+
+      $('#setDateBtn').addEventListener('click', () => {
+        const date = $('#dateInput').value;
+        const start = $('#startTimeInput').value;
+        const end = $('#endTimeInput').value;
+
+        setDateMin();
+        if (!date) return showToast('先选一个日期吧～');
+        if (date < $('#dateInput').min) return showToast('请选择今天或之后的日期～');
+        if (!start) return showToast('选一下开始时间～');
+        if (!end) return showToast('选一下结束时间～');
+        if (!isEndAfterStart(start, end)) return showToast('结束时间要比开始时间晚哦～');
+
+        app.selectedDate = date;
+        app.selectedStartTime = start;
+        app.selectedEndTime = end;
+        if (!app.selectedWeather) updateWeatherForecast();
+        go(4);
+      });
+
+      $$('.task').forEach(btn => {
+        btn.addEventListener('click', () => {
+          $$('.task').forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+          $('#customTaskInput').value = '';
+          app.selectedTask = btn.dataset.task;
+        });
+      });
+
+      $('#customTaskInput').addEventListener('input', () => {
+        $$('.task').forEach(btn => btn.classList.remove('selected'));
+        app.selectedTask = $('#customTaskInput').value.trim();
+      });
+
+      $('#confirmTaskBtn').addEventListener('click', () => {
+        if (!app.selectedTask) return showToast('选一个想干啥～');
+        go(5);
+      });
+
+      $$('.food').forEach(btn => {
+        btn.addEventListener('click', () => {
+          $$('.food').forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+          app.selectedFood = btn.dataset.food;
+        });
+      });
+
+      $('#confirmFoodBtn').addEventListener('click', () => {
+        if (!app.selectedFood) return showToast('选一个吃什么～');
+        updateSummary();
+        go(6);
+      });
+
+      $('#backToDateBtn').addEventListener('click', () => go(3));
+      $('#backToTaskBtn').addEventListener('click', () => go(4));
+      $('#backBtn').addEventListener('click', () => {
+        app.requestId = '';
+        setSubmitStatus('');
+        go(5);
+      });
+      $('#submitBtn').addEventListener('click', submitBooking);
+      $('#copyBtn').addEventListener('click', copyPlan);
+
+      $('#restartBtn').addEventListener('click', () => {
+        weatherRequestId++;
+        app.requestId = '';
+        app.submitted = false;
+        $('#submitBtn').disabled = false;
+        $('#submitBtn').hidden = false;
+        $('#backBtn').hidden = false;
+        $('#backBtn').disabled = false;
+        setSubmitStatus('');
+        $('#customTaskInput').value = '';
+        app.selectedTask = '';
+        app.selectedFood = '';
+        app.selectedDate = '';
+        app.selectedStartTime = '';
+        app.selectedEndTime = '';
+        app.selectedWeather = '';
+
+        $('#dateInput').value = '';
+        $('#startTimeInput').value = '';
+        $('#endTimeInput').value = '';
+        setWeatherBox('选择日期后，会自动显示 Kingston, Ontario 当天的天气。', '🌤️');
+        $$('.task').forEach(b => b.classList.remove('selected'));
+        $$('.food').forEach(b => b.classList.remove('selected'));
+
+        const noBtn = $('#noBtn');
+        noBtn.style.left = '';
+        noBtn.style.top = '';
+        noBtn.style.right = '10%';
+        noBtn.textContent = 'no 🐾';
+        go(1);
+      });
+
+      $('#avatarBox').addEventListener('click', () => $('#avatarUpload').click());
+      $('#avatarUpload').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => { $('#avatarImg').src = reader.result; };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    initFloating();
+    setDateMin();
+    fillTimeOptions();
+    bindEvents();
+    setTimeout(moveNoButton, 600);
+  </script>
+</body>
+</html>
