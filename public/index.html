@@ -427,6 +427,10 @@
             <button class="option food" data-food="甜品"><span class="emoji">🍰</span><span class="name">甜品</span></button>
             <button class="option food" data-food="你决定"><span class="emoji">😏</span><span class="name">你决定</span></button>
           </div>
+          <div class="form-grid custom-activity">
+            <label for="customFoodInput">想吃点别的？自己填 ✍️</label>
+            <input id="customFoodInput" type="text" maxlength="120" placeholder="比如：去湖边吃披萨">
+          </div>
           <div class="actions">
             <button class="yes" id="confirmFoodBtn">就吃这个! →</button>
             <button class="soft" id="backToTaskBtn">改活动</button>
@@ -807,8 +811,14 @@ Time: ${formatTime(app.selectedStartTime)} - ${formatTime(app.selectedEndTime)}
         btn.addEventListener('click', () => {
           $$('.food').forEach(b => b.classList.remove('selected'));
           btn.classList.add('selected');
+          $('#customFoodInput').value = '';
           app.selectedFood = btn.dataset.food;
         });
+      });
+
+      $('#customFoodInput').addEventListener('input', () => {
+        $$('.food').forEach(btn => btn.classList.remove('selected'));
+        app.selectedFood = $('#customFoodInput').value.trim();
       });
 
       $('#confirmFoodBtn').addEventListener('click', () => {
@@ -837,6 +847,7 @@ Time: ${formatTime(app.selectedStartTime)} - ${formatTime(app.selectedEndTime)}
         $('#backBtn').disabled = false;
         setSubmitStatus('');
         $('#customTaskInput').value = '';
+        $('#customFoodInput').value = '';
         app.selectedTask = '';
         app.selectedFood = '';
         app.selectedDate = '';

@@ -54,6 +54,7 @@
     let oldest;
     let pageLoaded = false;
     let loading = false;
+    let sending = false;
 
     function renderBooking(booking) {
       const item = document.createElement('li');
@@ -68,11 +69,22 @@
       details.textContent = '提交于 ' + timestamp.format(new Date(booking.created_at))
         + ' · ' + (mailLabels[booking.mail_status] || '');
       item.append(title, plan, food, details);
+      if (['failed', 'activation'].includes(booking.mail_status)) {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.textContent = '补发提醒';
+        retry.addEventListener('click', async () => {
+          if (await sendEmail('/api/inbox/retry-email?' + new URLSearchParams({ id: booking.id }), retry)) {
+            loadBookings();
+          }
+        });
+        item.append(retry);
+      }
       return item;
     }
 
     async function loadBookings(append = false) {
-      if (loading || (append && !oldest)) return;
+      if (loading || sending || (append && !oldest)) return;
       loading = true;
       more.disabled = true;
       try {
@@ -107,19 +119,26 @@
       }
     }
 
-    byId('test').addEventListener('click', async () => {
-      byId('test').disabled = true;
-      byId('mailStatus').textContent = '正在请求发送测试邮件…';
+    async function sendEmail(path, button) {
+      if (sending) return false;
+      sending = true;
+      button.disabled = true;
+      const mailStatus = byId('mailStatus');
+      mailStatus.textContent = '正在请求发送邮件…';
       try {
-        const response = await fetch('/api/inbox/test-email', { method: 'POST', signal: AbortSignal.timeout(10000) });
+        const response = await fetch(path, { method: 'POST', signal: AbortSignal.timeout(12000) });
         const result = await response.json();
-        byId('mailStatus').textContent = result.message || result.error;
+        mailStatus.textContent = result.message || result.error;
       } catch {
-        byId('mailStatus').textContent = '暂时无法确认发送结果，请稍后再试。';
+        mailStatus.textContent = '暂时无法确认发送结果，请稍后再试。';
       } finally {
-        byId('test').disabled = false;
+        button.disabled = false;
+        sending = false;
       }
-    });
+      return true;
+    }
+
+    byId('test').addEventListener('click', () => sendEmail('/api/inbox/test-email', byId('test')));
 
     byId('refresh').addEventListener('click', () => loadBookings());
     more.addEventListener('click', () => loadBookings(true));

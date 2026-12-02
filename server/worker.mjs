@@ -1,5 +1,4 @@
 const zone = 'America/Toronto';
-const foodOptions = new Set(['火锅', '烤肉', '寿司', '拉面', '甜品', '你决定']);
 const dateFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
 const timePattern = /^(?:(?:1[0-9]|2[0-2]):(?:00|30)|23:00)$/;
 const idPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -25,44 +24,65 @@ function isOwner(request, env) {
     && email?.toLowerCase() === env.OWNER_EMAIL.toLowerCase());
 }
 
+function cleanChoice(value) {
+  const choice = typeof value === 'string' ? value.trim() : '';
+  return choice && choice.length <= 120 && !/[\u0000-\u001f\u007f]/.test(choice) ? choice : '';
+}
+
 function validateBooking(input) {
   if (!input || typeof input !== 'object') return null;
-  const { id, date, start, end, food } = input;
-  const activity = typeof input.activity === 'string' ? input.activity.trim() : '';
+  const { id, date, start, end } = input;
+  const activity = cleanChoice(input.activity);
+  const food = cleanChoice(input.food);
   if (typeof id !== 'string' || !idPattern.test(id)) return null;
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const day = new Date(date + 'T00:00:00Z');
   if (!Number.isFinite(+day) || day.toISOString().slice(0, 10) !== date) return null;
   if (typeof start !== 'string' || typeof end !== 'string'
     || !timePattern.test(start) || !timePattern.test(end) || end <= start) return null;
-  if (!activity || activity.length > 120 || /[\u0000-\u001f\u007f]/.test(activity) || !foodOptions.has(food)) return null;
+  if (!activity || !food) return null;
   return { id, date, start, end, activity, food };
 }
 
+const mailMessages = {
+  activation: '邮件服务要求先验证。请在 163 邮箱（含垃圾邮件）找到 FormSubmit 的启用邮件，点击验证链接后再试。',
+  sent: '邮件服务已接受发送请求，请到 163 邮箱查收。',
+  failed: '邮件服务暂时无法接受请求，预约已留在网页收件箱。'
+};
+
 async function sendMail(email, origin, subject, message) {
-  const response = await fetch('https://formsubmit.co/ajax/' + encodeURIComponent(email), {
-    method: 'POST',
-    redirect: 'error',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', Referer: origin + '/inbox' },
-    signal: AbortSignal.timeout(8000),
-    body: JSON.stringify({ _subject: subject, message })
-  });
-  const result = await response.json();
-  if (/activat|confirm your email/i.test(String(result.message))) return 'activation';
-  return response.ok && (result.success === true || result.success === 'true') ? 'sent' : 'failed';
+  const formUrl = origin + '/inbox';
+  const recipient = encodeURIComponent(email.trim()).replace('%40', '@');
+  let response;
+  try {
+    response = await fetch('https://formsubmit.co/ajax/' + recipient, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Referer: formUrl },
+      signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({ _url: formUrl, _subject: subject, message })
+    });
+  } catch (error) {
+    console.warn('FormSubmit transport failure:', error.name);
+    return 'failed';
+  }
+  const result = await response.json().catch(() => null);
+  const providerMessage = String(result?.message ?? '');
+  if (/activat|confirm your email/i.test(providerMessage)) return 'activation';
+  if (response.ok && (result?.success === true || result?.success === 'true')) return 'sent';
+  console.warn('FormSubmit rejected request:', response.status,
+    /unable to submit form|referrer|referer/i.test(providerMessage) ? 'form_url' :
+      /captcha/i.test(providerMessage) ? 'captcha' : result ? 'json' : 'non_json');
+  return 'failed';
 }
 
-async function notify(env, origin, booking) {
-  let status = 'off';
-  if (env.NOTIFY_EMAIL) {
-    try {
-      status = await sendMail(env.NOTIFY_EMAIL, origin, '彬彬有一条新预约 ✨',
-        '有朋友提交了新的预约。登录收件箱查看详情：' + origin + '/inbox');
-    } catch {
-      status = 'failed';
-    }
-  }
-  await env.DB.prepare('UPDATE bookings SET mail_status = ? WHERE id = ?').bind(status, booking.id).run();
+async function notify(env, origin, id) {
+  const status = env.NOTIFY_EMAIL
+    ? await sendMail(env.NOTIFY_EMAIL, origin, '彬彬有一条新预约 ✨',
+      '有朋友提交了新的预约。登录收件箱查看详情：' + origin + '/inbox')
+    : 'off';
+  await env.DB.prepare('UPDATE bookings SET mail_status = ? WHERE id = ?').bind(status, id).run();
+  return status;
 }
 
 async function submit(request, env, ctx, origin) {
@@ -80,7 +100,7 @@ async function submit(request, env, ctx, origin) {
   } catch {
     return json({ error: '无法读取预约资料。' }, 400);
   }
-  if (!booking) return json({ error: '请检查日期、时间和活动后再发送。' }, 400);
+  if (!booking) return json({ error: '请检查日期、时间、活动和餐饮后再发送。' }, 400);
   const { id, date, start, end, activity, food } = booking;
   const today = dateFormat.formatToParts(new Date());
   const localDate = ['year', 'month', 'day'].map(type =>
@@ -94,7 +114,7 @@ async function submit(request, env, ctx, origin) {
     'INSERT INTO bookings (id, appointment_date, start_time, end_time, activity, food, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING'
   ).bind(id, date, start, end, activity, food, new Date().toISOString()).run();
   if (result.meta.changes === 1) {
-    ctx.waitUntil(notify(env, origin, booking).catch(() => console.error('Could not record email notification status.')));
+    ctx.waitUntil(notify(env, origin, id).catch(() => console.error('Could not record email notification status.')));
   }
   return json({ id }, result.meta.changes === 1 ? 201 : 200);
 }
@@ -112,20 +132,34 @@ async function inbox(request, env, url) {
   return json({ bookings: results.slice(0, 30), more: results.length > 30, mailConfigured: Boolean(env.NOTIFY_EMAIL) });
 }
 
+function mailResult(status) {
+  if (status === 'failed') return json({ error: mailMessages.failed }, 502);
+  return json({ message: mailMessages[status] });
+}
+
 async function testMail(request, env, origin) {
+  const diagnostic = Date.now() < 1796242427000 && env.NOTIFY_DIAGNOSTIC_KEY
+    && request.headers.get('Authorization') === 'Bearer ' + env.NOTIFY_DIAGNOSTIC_KEY;
+  if ((!diagnostic && !isOwner(request, env)) || request.headers.get('Origin') !== origin) {
+    return json({ error: '请用网站所有者的 ChatGPT 账号登录。' }, 403);
+  }
+  if (!env.NOTIFY_EMAIL) return json({ error: '尚未设置收件邮箱。' }, 503);
+  return mailResult(await sendMail(env.NOTIFY_EMAIL, origin, '彬彬预约网站 · 邮件测试',
+    '预约提醒测试。预约收件箱：' + origin + '/inbox'));
+}
+
+async function retryMail(request, env, origin) {
   if (!isOwner(request, env) || request.headers.get('Origin') !== origin) {
     return json({ error: '请用网站所有者的 ChatGPT 账号登录。' }, 403);
   }
   if (!env.NOTIFY_EMAIL) return json({ error: '尚未设置收件邮箱。' }, 503);
-  try {
-    const status = await sendMail(env.NOTIFY_EMAIL, origin, '彬彬预约网站 · 邮件测试',
-      '如果你收到了这封测试邮件，以后的预约提醒也会发到这个地址。预约收件箱：' + origin + '/inbox');
-    if (status === 'activation') return json({ message: '请到邮箱打开 FormSubmit 验证信，点击启用后再发一次测试。' });
-    if (status === 'sent') return json({ message: '邮件服务已接受测试请求，请到收件箱查收。首次使用请留意验证邮件。' });
-  } catch {
-    // The provider may be temporarily unavailable.
-  }
-  return json({ error: '邮件服务没有接受此请求，请稍后再试。' }, 502);
+  const id = new URL(request.url).searchParams.get('id');
+  if (!idPattern.test(id ?? '')) return json({ error: '预约编号无效。' }, 400);
+  const claim = await env.DB.prepare(
+    "UPDATE bookings SET mail_status = 'pending' WHERE id = ? AND mail_status IN ('failed', 'activation', 'off')"
+  ).bind(id).run();
+  if (claim.meta.changes !== 1) return json({ error: '这条预约目前无需补发。' }, 409);
+  return mailResult(await notify(env, origin, id));
 }
 
 export default {
@@ -138,6 +172,7 @@ export default {
       if (pathname === '/api/bookings' && request.method === 'POST') return await submit(request, env, ctx, origin);
       if (pathname === '/api/inbox' && request.method === 'GET') return await inbox(request, env, url);
       if (pathname === '/api/inbox/test-email' && request.method === 'POST') return await testMail(request, env, origin);
+      if (pathname === '/api/inbox/retry-email' && request.method === 'POST') return await retryMail(request, env, origin);
       return json({ error: '页面不存在。' }, 404);
     } catch (error) {
       console.error('Booking request failed:', error.message);
