@@ -47,7 +47,8 @@ function validateBooking(input) {
 const mailMessages = {
   activation: '邮件服务要求先验证。请在 163 邮箱（含垃圾邮件）找到 FormSubmit 的启用邮件，点击验证链接后再试。',
   sent: '邮件服务已接受发送请求，请到 163 邮箱查收。',
-  failed: '邮件服务暂时无法接受请求，预约已留在网页收件箱。'
+  failed: '邮件服务暂时无法接受请求，预约已留在网页收件箱。',
+  rate_limited: '邮件服务正在限流，请稍后补发。预约已留在网页收件箱。'
 };
 
 async function sendMail(email, origin, subject, message) {
@@ -65,6 +66,10 @@ async function sendMail(email, origin, subject, message) {
   } catch (error) {
     console.warn('FormSubmit transport failure:', error.name);
     return 'failed';
+  }
+  if (response.status === 429) {
+    console.warn('FormSubmit rate limited the request.');
+    return 'rate_limited';
   }
   const result = await response.json().catch(() => null);
   const providerMessage = String(result?.message ?? '');
@@ -133,14 +138,13 @@ async function inbox(request, env, url) {
 }
 
 function mailResult(status) {
+  if (status === 'rate_limited') return json({ error: mailMessages.rate_limited }, 429);
   if (status === 'failed') return json({ error: mailMessages.failed }, 502);
   return json({ message: mailMessages[status] });
 }
 
 async function testMail(request, env, origin) {
-  const diagnostic = Date.now() < 1796242427000 && env.NOTIFY_DIAGNOSTIC_KEY
-    && request.headers.get('Authorization') === 'Bearer ' + env.NOTIFY_DIAGNOSTIC_KEY;
-  if ((!diagnostic && !isOwner(request, env)) || request.headers.get('Origin') !== origin) {
+  if (!isOwner(request, env) || request.headers.get('Origin') !== origin) {
     return json({ error: '请用网站所有者的 ChatGPT 账号登录。' }, 403);
   }
   if (!env.NOTIFY_EMAIL) return json({ error: '尚未设置收件邮箱。' }, 503);
@@ -156,7 +160,7 @@ async function retryMail(request, env, origin) {
   const id = new URL(request.url).searchParams.get('id');
   if (!idPattern.test(id ?? '')) return json({ error: '预约编号无效。' }, 400);
   const claim = await env.DB.prepare(
-    "UPDATE bookings SET mail_status = 'pending' WHERE id = ? AND mail_status IN ('failed', 'activation', 'off')"
+    "UPDATE bookings SET mail_status = 'pending' WHERE id = ? AND mail_status IN ('failed', 'activation', 'off', 'rate_limited')"
   ).bind(id).run();
   if (claim.meta.changes !== 1) return json({ error: '这条预约目前无需补发。' }, 409);
   return mailResult(await notify(env, origin, id));

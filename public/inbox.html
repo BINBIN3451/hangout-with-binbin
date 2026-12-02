@@ -44,6 +44,7 @@
     const mailLabels = {
       sent: '邮件服务已接受提醒',
       failed: '邮件提醒发送失败',
+      rate_limited: '邮件服务限流，暂未发出',
       pending: '正在处理邮件提醒',
       activation: '请到邮箱启用邮件提醒',
       off: '未启用邮件提醒'
@@ -69,7 +70,7 @@
       details.textContent = '提交于 ' + timestamp.format(new Date(booking.created_at))
         + ' · ' + (mailLabels[booking.mail_status] || '');
       item.append(title, plan, food, details);
-      if (['failed', 'activation'].includes(booking.mail_status)) {
+      if (['failed', 'activation', 'rate_limited'].includes(booking.mail_status)) {
         const retry = document.createElement('button');
         retry.type = 'button';
         retry.textContent = '补发提醒';
