@@ -47,13 +47,12 @@ function validateBooking(input) {
 
 const mailMessages = {
   activation: '邮件服务要求先验证。请在 163 邮箱（含垃圾邮件）找到 FormSubmit 的启用邮件，点击验证链接后再试。',
-  sent: '邮件服务已接受发送请求，请到 163 邮箱查收。',
-  configuration: '发信账号或权限尚未通过验证。请检查 Resend 的发信密钥和收件邮箱后再补发。',
-  failed: '邮件服务暂时无法接受请求，预约已留在网页收件箱。',
-  rate_limited: '邮件服务正在限流，请稍后补发。预约已留在网页收件箱。'
+  sent: '通知服务已接受发送请求，请查看你订阅的通知。',
+  failed: '通知服务暂时无法接受请求，预约已留在网页收件箱。',
+  rate_limited: '通知服务正在限流，请稍后补发。预约已留在网页收件箱。'
 };
 
-async function sendWithFormSubmit(email, origin, subject, message) {
+async function sendMail(email, origin, subject, message) {
   const formUrl = origin + '/inbox';
   const recipient = encodeURIComponent(email.trim()).replace('%40', '@');
   let response;
@@ -83,50 +82,32 @@ async function sendWithFormSubmit(email, origin, subject, message) {
   return 'failed';
 }
 
-async function sendWithResend(env, subject, message, id) {
-  const headers = {
-    Authorization: 'Bearer ' + env.RESEND_API_KEY,
-    'Content-Type': 'application/json'
-  };
-  if (id) headers['Idempotency-Key'] = 'booking-reminder/' + id;
+async function sendReminder(env, origin, title, message) {
+  if (!env.NTFY_TOPIC) {
+    return env.NOTIFY_EMAIL ? sendMail(env.NOTIFY_EMAIL, origin, title, message + '：' + origin + '/inbox') : 'off';
+  }
 
   try {
-    const response = await fetch('https://api.resend.com/emails', {
+    const response = await fetch('https://ntfy.sh/', {
       method: 'POST',
       redirect: 'error',
-      headers,
+      headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({
-        from: env.RESEND_FROM || 'onboarding@resend.dev',
-        to: [env.NOTIFY_EMAIL.trim()],
-        subject,
-        text: message
-      })
+      body: JSON.stringify({ topic: env.NTFY_TOPIC, title, message, click: origin + '/inbox' })
     });
     if (response.status === 429) return 'rate_limited';
-    if ([401, 403, 422].includes(response.status)) {
-      console.warn('Resend configuration rejected:', response.status);
-      return 'configuration';
-    }
     const result = await response.json().catch(() => null);
-    if (response.ok && typeof result?.id === 'string' && result.id) return 'sent';
-    console.warn('Resend rejected request:', response.status);
+    if (response.ok && result?.event === 'message' && typeof result.id === 'string') return 'sent';
+    console.warn('ntfy rejected reminder:', response.status);
   } catch (error) {
-    console.warn('Resend transport failure:', error.name);
+    console.warn('ntfy transport failure:', error.name);
   }
   return 'failed';
 }
 
-async function sendMail(env, origin, subject, message, id) {
-  if (env.RESEND_API_KEY) return sendWithResend(env, subject, message, id);
-  return sendWithFormSubmit(env.NOTIFY_EMAIL, origin, subject, message);
-}
-
 async function notify(env, origin, id) {
-  const status = env.NOTIFY_EMAIL
-    ? await sendMail(env, origin, '彬彬有一条新预约 ✨',
-      '有朋友提交了新的预约。登录收件箱查看详情：' + origin + '/inbox', id)
-    : 'off';
+  const status = await sendReminder(env, origin, '彬彬有一条新预约 ✨',
+    '有朋友提交了新的预约。打开收件箱查看详情');
   await env.DB.prepare('UPDATE bookings SET mail_status = ? WHERE id = ?').bind(status, id).run();
   return status;
 }
@@ -178,12 +159,12 @@ async function inbox(request, env, url) {
   return json({
     bookings: results.slice(0, 30),
     more: results.length > 30,
-    mailProvider: env.NOTIFY_EMAIL ? (env.RESEND_API_KEY ? 'resend' : 'formsubmit') : null
+    mailConfigured: Boolean(env.NOTIFY_EMAIL),
+    pushTopic: env.NTFY_TOPIC || null
   });
 }
 
 function mailResult(status) {
-  if (status === 'configuration') return json({ error: mailMessages.configuration }, 503);
   if (status === 'rate_limited') return json({ error: mailMessages.rate_limited }, 429);
   if (status === 'failed') return json({ error: mailMessages.failed }, 502);
   return json({ message: mailMessages[status] });
@@ -193,20 +174,20 @@ async function testMail(request, env, origin) {
   if (!isOwner(request, env) || request.headers.get('Origin') !== origin) {
     return json({ error: '请用网站所有者的 ChatGPT 账号登录。' }, 403);
   }
-  if (!env.NOTIFY_EMAIL) return json({ error: '尚未设置收件邮箱。' }, 503);
-  return mailResult(await sendMail(env, origin, '彬彬预约网站 · 邮件测试',
-    '预约提醒测试。预约收件箱：' + origin + '/inbox'));
+  if (!env.NTFY_TOPIC && !env.NOTIFY_EMAIL) return json({ error: '尚未设置通知渠道。' }, 503);
+  return mailResult(await sendReminder(env, origin, '彬彬预约网站 · 通知测试',
+    '收到这条消息，表示预约提醒可以送达。打开收件箱'));
 }
 
 async function retryMail(request, env, origin) {
   if (!isOwner(request, env) || request.headers.get('Origin') !== origin) {
     return json({ error: '请用网站所有者的 ChatGPT 账号登录。' }, 403);
   }
-  if (!env.NOTIFY_EMAIL) return json({ error: '尚未设置收件邮箱。' }, 503);
+  if (!env.NTFY_TOPIC && !env.NOTIFY_EMAIL) return json({ error: '尚未设置通知渠道。' }, 503);
   const id = new URL(request.url).searchParams.get('id');
   if (!idPattern.test(id ?? '')) return json({ error: '预约编号无效。' }, 400);
   const claim = await env.DB.prepare(
-    "UPDATE bookings SET mail_status = 'pending' WHERE id = ? AND mail_status IN ('failed', 'activation', 'off', 'rate_limited', 'configuration')"
+    "UPDATE bookings SET mail_status = 'pending' WHERE id = ? AND mail_status IN ('failed', 'activation', 'off', 'rate_limited')"
   ).bind(id).run();
   if (claim.meta.changes !== 1) return json({ error: '这条预约目前无需补发。' }, 409);
   return mailResult(await notify(env, origin, id));

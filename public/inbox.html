@@ -19,6 +19,8 @@
     .metadata { color: #774d60; font-size: .9rem; }
     #bookings { margin: 1rem 0; padding: 0; list-style: none; }
     #bookings li { margin-top: .7rem; border: 1px solid #f0cedc; background: #fff; border-radius: 1rem; padding: .9rem 1.15rem; }
+    #pushSettings { padding: .9rem 1.15rem; border: 1px solid #f0cedc; border-radius: 1rem; background: #fff; }
+    #pushTopic { width: 100%; margin-top: .25rem; padding: .4rem; color: inherit; font: inherit; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -29,9 +31,14 @@
     <p id="signin" hidden><a href="/signin-with-chatgpt?return_to=%2Finbox" target="_top">用所有者的 ChatGPT 账号登录</a></p>
     <div class="toolbar" id="toolbar" hidden>
       <button type="button" id="refresh">刷新预约</button>
-      <button type="button" id="test" hidden>发一封测试邮件</button>
+      <button type="button" id="test" hidden>发送测试通知</button>
     </div>
-    <p class="metadata" id="mailProvider"></p>
+    <details id="pushSettings" hidden>
+      <summary>订阅手机推送</summary>
+      <p>在手机 ntfy 应用或 <a href="https://ntfy.sh/app" target="_blank" rel="noopener noreferrer">ntfy 网页版</a> 添加订阅，输入下面的订阅码，然后允许通知。</p>
+      <label for="pushTopic">订阅码（仅限本人使用）</label>
+      <input id="pushTopic" type="text" readonly autocomplete="off" spellcheck="false">
+    </details>
     <p id="mailStatus" role="status"></p>
     <ul id="bookings" aria-label="预约记录"></ul>
     <button type="button" id="more" hidden>加载更早的预约</button>
@@ -43,13 +50,12 @@
     const status = byId('status');
     const more = byId('more');
     const mailLabels = {
-      sent: '邮件服务已接受提醒',
-      failed: '邮件提醒发送失败',
-      configuration: '发信账号或权限待验证',
-      rate_limited: '邮件服务限流，暂未发出',
-      pending: '正在处理邮件提醒',
+      sent: '通知服务已接受提醒',
+      failed: '提醒发送失败',
+      rate_limited: '通知服务限流，暂未发出',
+      pending: '正在发送提醒',
       activation: '请到邮箱启用邮件提醒',
-      off: '未启用邮件提醒'
+      off: '未启用通知'
     };
     const timestamp = new Intl.DateTimeFormat('zh-CN', {
       timeZone: 'America/Toronto', dateStyle: 'medium', timeStyle: 'short'
@@ -74,12 +80,12 @@
       details.textContent = '提交于 ' + timestamp.format(new Date(booking.created_at))
         + ' · ' + (mailLabels[booking.mail_status] || '');
       item.append(title, guest, plan, food, details);
-      if (['failed', 'activation', 'rate_limited', 'configuration'].includes(booking.mail_status)) {
+      if (['failed', 'activation', 'rate_limited', 'off'].includes(booking.mail_status)) {
         const retry = document.createElement('button');
         retry.type = 'button';
         retry.textContent = '补发提醒';
         retry.addEventListener('click', async () => {
-          if (await sendEmail('/api/inbox/retry-email?' + new URLSearchParams({ id: booking.id }), retry)) {
+          if (await sendNotification('/api/inbox/retry-email?' + new URLSearchParams({ id: booking.id }), retry)) {
             loadBookings();
           }
         });
@@ -100,7 +106,9 @@
           status.textContent = data.error;
           byId('signin').hidden = false;
           byId('toolbar').hidden = true;
-          byId('mailProvider').textContent = '';
+          byId('pushSettings').hidden = true;
+          byId('pushTopic').value = '';
+          byId('mailStatus').textContent = '';
           more.hidden = true;
           list.replaceChildren();
           return;
@@ -115,11 +123,9 @@
         status.textContent = list.children.length ? '' : '还没有收到预约。';
         byId('signin').hidden = true;
         byId('toolbar').hidden = false;
-        byId('test').hidden = !data.mailProvider;
-        byId('mailProvider').textContent = {
-          resend: '邮件服务 · Resend',
-          formsubmit: '邮件服务 · FormSubmit（Resend 待启用）'
-        }[data.mailProvider] || '未设置收件邮箱。';
+        byId('test').hidden = !data.pushTopic && !data.mailConfigured;
+        byId('pushSettings').hidden = !data.pushTopic;
+        byId('pushTopic').value = data.pushTopic || '';
         more.hidden = !data.more;
       } catch {
         status.textContent = '暂时无法读取预约，请再刷新试试。';
@@ -129,12 +135,12 @@
       }
     }
 
-    async function sendEmail(path, button) {
+    async function sendNotification(path, button) {
       if (sending) return false;
       sending = true;
       button.disabled = true;
       const mailStatus = byId('mailStatus');
-      mailStatus.textContent = '正在请求发送邮件…';
+      mailStatus.textContent = '正在发送通知…';
       try {
         const response = await fetch(path, { method: 'POST', signal: AbortSignal.timeout(12000) });
         const result = await response.json();
@@ -148,7 +154,7 @@
       return true;
     }
 
-    byId('test').addEventListener('click', () => sendEmail('/api/inbox/test-email', byId('test')));
+    byId('test').addEventListener('click', () => sendNotification('/api/inbox/test-email', byId('test')));
 
     byId('refresh').addEventListener('click', () => loadBookings());
     more.addEventListener('click', () => loadBookings(true));
