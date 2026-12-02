@@ -1,3 +1,4 @@
 dist/
 outputs/
 .env*
+dist-edgeone/

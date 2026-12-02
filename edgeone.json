@@ -1,0 +1,16 @@
+{
+  "buildCommand": "npm run build:edgeone",
+  "outputDirectory": "./dist-edgeone",
+  "redirects": [
+    {
+      "source": "/public/index.html",
+      "destination": "/",
+      "statusCode": 302
+    },
+    {
+      "source": "/inbox",
+      "destination": "https://hangout-with-binbin-cg2zl8.damptrillium64.chatgpt.site/inbox",
+      "statusCode": 302
+    }
+  ]
+}
